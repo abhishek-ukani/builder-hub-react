@@ -12,9 +12,46 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Initial check can be added here if needed (e.g. verify token validity)
+  const initializeAuth = async () => {
+    const storedTokens = localStorage.getItem('authTokens');
+    const storedUser = localStorage.getItem('authUser');
+
+    if (!storedTokens || !storedUser) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const tokens = JSON.parse(storedTokens);
+
+      // Try refreshing access token
+      const response = await api.post('/auth/token/refresh/', {
+        refresh: tokens.refresh,
+      });
+
+      const newTokens = {
+        ...tokens,
+        access: response.data.access,
+      };
+
+      localStorage.setItem(
+        'authTokens',
+        JSON.stringify(newTokens)
+      );
+
+      setUser(JSON.parse(storedUser));
+
+    } catch (error) {
+      localStorage.removeItem('authTokens');
+      localStorage.removeItem('authUser');
+      setUser(null);
+    }
+
     setLoading(false);
-  }, []);
+  };
+
+  initializeAuth();
+}, []);
 
   const login = async (credentials) => {
     try {
@@ -98,7 +135,7 @@ export const AuthProvider = ({ children }) => {
       forgotPassword, 
       resetPassword, 
       verifyEmail,
-      changePassword 
+      changePassword  
     }}>
       {!loading && children}
     </AuthContext.Provider>

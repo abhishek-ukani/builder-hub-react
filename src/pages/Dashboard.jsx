@@ -1,42 +1,146 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import ProductCard from '../components/ProductCard';
 import ThaliBuilder from '../components/ThaliBuilder';
 import CartDrawer from '../components/CartDrawer';
+import api from '../api/api';
 
-// Mock data for standard items
-const REGULAR_ITEMS = [
-  {
-    id: 'i1',
-    name: 'Samosa (2 pcs)',
-    description: 'Crispy pastry filled with spiced potatoes and peas.',
-    price: 40,
-    image: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60'
-  },
-  {
-    id: 'i2',
-    name: 'Chole Bhature',
-    description: 'Spicy chickpea curry served with fried bread.',
-    price: 120,
-    image: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60'
-  },
-  {
-    id: 'i3',
-    name: 'Pani Puri (10 pcs)',
-    description: 'Crispy hollow puris filled with spicy tangy water.',
-    price: 50,
-    image: 'https://images.unsplash.com/photo-1601050690117-94f5f6af8b70?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60'
-  },
-  {
-    id: 'i4',
-    name: 'Masala Dosa',
-    description: 'Thin crepe made from fermented rice and lentil batter, filled with potato masala.',
-    price: 90,
-    image: 'https://images.unsplash.com/photo-1589301760014-d929f39ce9b1?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60'
-  }
-];
+const HERO_IMAGE = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80';
+const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60';
 
 const Dashboard = () => {
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [thalis, setThalis] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const loadMenu = async () => {
+      try {
+        setLoading(true);
+        const [categoriesResponse, productsResponse, thalisResponse] = await Promise.all([
+          api.get('/category/categories/'),
+          api.get('/product/products/'),
+          api.get('/product/thalis/'),
+        ]);
+
+        setCategories(categoriesResponse.data || []);
+        setProducts(productsResponse.data || []);
+        setThalis(thalisResponse.data || []);
+      } catch (err) {
+        console.error(err);
+        setError('Unable to load menu. Please try again later.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadMenu();
+  }, []);
+  console.log(categories);
+  console.log(Array.isArray(categories));
+  const categoryMap = Object.fromEntries(
+    (categories.results || []).map(category => [
+      category.id,
+      category
+    ])
+  );
+  const productItems = (products.results || []).map((item) => {
+    const variant = item.variants?.[0] || {};
+
+    const image =
+      variant.images?.find((img) => img.is_primary)?.image ||
+      PLACEHOLDER_IMAGE;
+
+    return {
+      id: item.id,
+      name: item.title,
+      description:
+        item.sort_description ||
+        item.description ||
+        'Freshly prepared for your table.',
+
+      price: variant.price || 0,
+      compare_price: variant.compare_price,
+      image,
+
+      badge: item.product_type === 'thali' ? 'Thali' : undefined,
+
+      categoryId: item.category,
+      categoryName: categoryMap[item.category]?.name || 'Menu',
+
+      raw: item,
+    };
+  });
+
+const thaliItems = (thalis.results || []).map((item) => ({
+  id: `thali-${item.id}`,
+  name: item.name,
+  description:
+    item.description || 'A curated thali combo for a balanced meal.',
+
+  price: item.price,
+  compare_price: item.compare_price,
+
+  image: PLACEHOLDER_IMAGE,
+
+  badge: 'Thali',
+
+  categoryId: 'thali',
+  categoryName: 'Thali Combos',
+
+  raw: item,
+}));
+
+  const productsByCategory = productItems.reduce((acc, product) => {
+    acc[product.categoryId] = acc[product.categoryId] || [];
+    acc[product.categoryId].push(product);
+    return acc;
+  }, {});
+
+const activeCategories = (categories.results || []).filter(
+  (category) => category.is_active !== false
+);
+  const categoryOptions = [
+    { id: 'all', name: 'All' },
+    ...activeCategories.map((category) => ({ id: category.id, name: category.name })),
+    { id: 'thali', name: 'Thali Combos' },
+  ];
+
+  const buildSections = () => {
+    if (selectedCategory === 'all') {
+      return [
+        ...activeCategories.map((category) => ({
+          id: category.id,
+          name: category.name,
+          items: productsByCategory[category.id] || [],
+        })),
+        {
+          id: 'thali',
+          name: 'Thali Combos',
+          items: thaliItems,
+        },
+      ];
+    }
+
+    if (selectedCategory === 'thali') {
+      return [{ id: 'thali', name: 'Thali Combos', items: thaliItems }];
+    }
+
+    const category = activeCategories.find((item) => item.id === selectedCategory);
+    return [
+      {
+        id: category?.id,
+        name: category?.name || 'Menu',
+        items: productsByCategory[selectedCategory] || [],
+      },
+    ];
+  };
+
+  const sections = buildSections();
+
   return (
     <div className="menu-container">
       <Navbar />
@@ -44,38 +148,86 @@ const Dashboard = () => {
 
       <main className="menu-content">
         <div className="hero-section glass-card">
-          <div className="hero-content">
-            <h1>Delicious Food, <br/><span className="highlight">Delivered to You.</span></h1>
-            <p>Explore our wide variety of authentic Indian dishes or customize your own special Thali.</p>
+          <div className="hero-copy">
+            <span className="eyebrow">Order fresh, eat happy</span>
+            <h1>Modern food ordering with a clean, tasty menu experience.</h1>
+            <p>Browse curated dishes, build a custom thali, and keep your delivery address ready for fast checkout.</p>
           </div>
+          <div className="hero-image" />
         </div>
+
+        <section className="section category-section">
+          <div className="section-header">
+            <h2>Browse by category</h2>
+            <div className="divider" />
+          </div>
+          <div className="category-pills">
+            {categoryOptions.map((category) => {
+              const count = category.id === 'thali'
+                ? thaliItems.length
+                : category.id === 'all'
+                  ? productItems.length + thaliItems.length
+                  : (productsByCategory[category.id] || []).length;
+
+              return (
+                <button
+                  key={category.id}
+                  className={`category-pill ${selectedCategory === category.id ? 'active' : ''}`}
+                  onClick={() => setSelectedCategory(category.id)}
+                >
+                  <span>{category.name}</span>
+                  <span className="pill-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         <section className="section">
           <ThaliBuilder />
         </section>
 
-        <section className="section">
-          <div className="section-header">
-            <h2>Popular Items</h2>
-            <div className="divider"></div>
+        {loading ? (
+          <div className="menu-loading glass-card">
+            <p>Loading updated menu...</p>
           </div>
-          <div className="products-grid">
-            {REGULAR_ITEMS.map(item => (
-              <ProductCard key={item.id} product={item} />
-            ))}
+        ) : error ? (
+          <div className="menu-loading glass-card error-state">
+            <p>{error}</p>
           </div>
-        </section>
+        ) : (
+          sections.map((section) => (
+            <section key={section.id} className="section">
+              <div className="section-header section-header-inline">
+                <h2>{section.name}</h2>
+                <div className="divider" />
+              </div>
+              {section.items.length === 0 ? (
+                <div className="section-empty">No items available right now.</div>
+              ) : (
+                <div className="products-grid">
+                  {section.items.map((item) => (
+                    <ProductCard key={item.id} product={item} />
+                  ))}
+                </div>
+              )}
+            </section>
+          ))
+        )}
       </main>
 
       <style>{`
         .menu-container {
-          max-width: 1200px;
+          max-width: 1280px;
           margin: 0 auto;
-          padding: 40px 20px;
+          padding: 36px 18px;
         }
 
         .menu-content {
           animation: fadeIn 0.5s ease-out;
+          display: flex;
+          flex-direction: column;
+          gap: 40px;
         }
 
         @keyframes fadeIn {
@@ -84,54 +236,160 @@ const Dashboard = () => {
         }
 
         .hero-section {
-          background: linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.7)), url('https://images.unsplash.com/photo-1504674900247-0877df9cc836?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80') center/cover;
-          padding: 80px 40px;
-          margin-bottom: 50px;
-          border-color: rgba(255,255,255,0.2);
-          text-align: center;
+          display: grid;
+          grid-template-columns: 1.2fr 0.9fr;
+          gap: 32px;
+          align-items: center;
+          padding: 40px;
+          background: linear-gradient(135deg, rgba(11, 25, 45, 0.88), rgba(6, 10, 23, 0.88));
+          border-radius: 32px;
+          overflow: hidden;
+          min-height: 320px;
         }
 
-        .hero-content h1 {
-          font-size: 48px;
-          line-height: 1.2;
-          margin-bottom: 20px;
+        .hero-copy {
+          display: flex;
+          flex-direction: column;
+          gap: 18px;
         }
 
-        .highlight {
-          color: var(--accent-primary);
+        .eyebrow {
+          color: var(--accent-secondary);
+          text-transform: uppercase;
+          letter-spacing: 0.2em;
+          font-size: 13px;
+          font-weight: 700;
         }
 
-        .hero-content p {
-          font-size: 18px;
+        .hero-section h1 {
+          font-size: clamp(2.4rem, 4vw, 4.2rem);
+          line-height: 1.03;
+          max-width: 700px;
+        }
+
+        .hero-section p {
           color: var(--text-secondary);
-          max-width: 600px;
-          margin: 0 auto;
+          font-size: 1rem;
+          max-width: 620px;
+        }
+
+        .hero-image {
+          height: 100%;
+          border-radius: 28px;
+          background: url('${HERO_IMAGE}') center / cover no-repeat;
+          min-height: 280px;
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
         }
 
         .section {
-          margin-bottom: 60px;
+          display: flex;
+          flex-direction: column;
+          gap: 28px;
         }
 
         .section-header {
-          margin-bottom: 30px;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .section-header-inline {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
         }
 
         .section-header h2 {
           font-size: 28px;
-          margin-bottom: 10px;
+          margin: 0;
         }
 
         .divider {
           height: 4px;
-          width: 60px;
+          width: 84px;
           background: var(--accent-primary);
-          border-radius: 2px;
+          border-radius: 999px;
+        }
+
+        .category-section {
+          padding: 20px 0 0 0;
+        }
+
+        .category-pills {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+
+        .category-pill {
+          display: inline-flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px 18px;
+          border-radius: 999px;
+          background: rgba(255,255,255,0.05);
+          border: 1px solid rgba(255,255,255,0.08);
+          color: var(--text-secondary);
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.25s ease;
+        }
+
+        .category-pill.active {
+          background: rgba(59, 130, 246, 0.18);
+          border-color: rgba(59, 130, 246, 0.35);
+          color: white;
+        }
+
+        .pill-count {
+          background: rgba(255,255,255,0.08);
+          padding: 4px 10px;
+          border-radius: 999px;
+          font-size: 13px;
+          color: var(--text-secondary);
         }
 
         .products-grid {
           display: grid;
           grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-          gap: 30px;
+          gap: 28px;
+        }
+
+        .section-empty,
+        .menu-loading {
+          color: var(--text-secondary);
+          padding: 30px;
+          border: 1px solid rgba(255,255,255,0.08);
+          border-radius: 24px;
+          text-align: center;
+          background: rgba(255,255,255,0.03);
+        }
+
+        .error-state {
+          border-color: rgba(239, 68, 68, 0.35);
+        }
+
+        @media (max-width: 980px) {
+          .hero-section {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        @media (max-width: 680px) {
+          .menu-container {
+            padding: 24px 16px;
+          }
+
+          .hero-section {
+            padding: 28px;
+          }
+
+          .category-pill {
+            width: 100%;
+            justify-content: space-between;
+          }
         }
       `}</style>
     </div>

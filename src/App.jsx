@@ -8,6 +8,7 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import Dashboard from './pages/Dashboard';
 import CheckoutPage from './pages/CheckoutPage';
+import AddressesPage from './pages/AddressesPage';
 import './App.css';
 
 const ProtectedRoute = ({ children }) => {
@@ -45,6 +46,14 @@ const AppRoutes = () => {
         element={
           <ProtectedRoute>
             <CheckoutPage />
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/addresses" 
+        element={
+          <ProtectedRoute>
+            <AddressesPage />
           </ProtectedRoute>
         } 
       />

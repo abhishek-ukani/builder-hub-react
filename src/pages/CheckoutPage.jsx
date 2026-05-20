@@ -1,25 +1,54 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import { useNavigate } from 'react-router-dom';
+import api from '../api/api';
+import { ChevronRight } from 'lucide-react';
 
 const CheckoutPage = () => {
   const { cartItems, getCartTotal, clearCart } = useCart();
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
-    address: '',
-    phone: '',
     notes: ''
   });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
-  if (cartItems.length === 0) {
+  useEffect(() => {
+    const fetchAddresses = async () => {
+      try {
+        const response = await api.get('/user/addresses/');
+        setAddresses(response.data || []);
+        // Set default address if available
+        const defaultAddress = response.data?.find((a) => a.is_default);
+        if (defaultAddress) {
+          setSelectedAddressId(defaultAddress.id);
+        } else if (response.data?.length > 0) {
+          setSelectedAddressId(response.data[0].id);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAddresses();
+  }, []);
+
+  if (cartItems.length === 0 && !isSubmitting) {
     return (
       <div className="checkout-container">
         <Navbar />
         <div className="empty-state glass-card">
           <h2>Your cart is empty!</h2>
-          <button className="btn-primary" onClick={() => navigate('/')} style={{ marginTop: '20px', width: 'auto' }}>
+          <p>Add some items to your cart to proceed with checkout.</p>
+          <button className="btn-primary" onClick={() => navigate('/')} style={{ marginTop: '20px', width: 'auto', padding: '12px 32px' }}>
             Back to Menu
           </button>
         </div>
@@ -29,157 +58,267 @@ const CheckoutPage = () => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setError('');
+
+    if (!selectedAddressId && addresses.length === 0) {
+      setError('Please add or select a delivery address.');
+      return;
+    }
+
     setIsSubmitting(true);
-    
-    // Simulate API call for placing order
+
+    // Simulate order submission
     setTimeout(() => {
       clearCart();
       setIsSubmitting(false);
-      alert('Order placed successfully! Please pay on delivery.');
+      alert('Order placed successfully! Your food will be delivered soon. Thank you for ordering with us!');
       navigate('/');
-    }, 1500);
+    }, 2000);
+  };
+
+  const selectedAddress = addresses.find((a) => a.id === selectedAddressId);
+
+  const buildAddressText = (addr) => {
+    return [addr.address_line_1, addr.address_line_2, addr.landmark, addr.area, addr.city, addr.pincode]
+      .filter(Boolean)
+      .join(', ');
   };
 
   return (
-    <div className="checkout-container">
+    <div className="checkout-wrapper">
       <Navbar />
-      
-      <div className="checkout-content">
-        <div className="order-summary glass-card">
-          <h2>Order Summary</h2>
-          <div className="summary-items">
-            {cartItems.map((item) => (
-              <div key={item.cartId || item.id} className="summary-item">
-                <div className="item-info">
-                  <span className="qty">{item.quantity}x</span>
-                  <div>
-                    <p className="name">{item.name}</p>
-                    {item.isThali && <p className="desc">{item.description}</p>}
-                  </div>
-                </div>
-                <span className="price">₹{item.price * item.quantity}</span>
-              </div>
-            ))}
-          </div>
-          <div className="total-row">
-            <span>Total Amount</span>
-            <span className="total-price">₹{getCartTotal()}</span>
-          </div>
-          <div className="payment-method">
-            <span className="badge">Cash on Delivery</span>
-          </div>
+
+      <div className="checkout-container">
+        <div className="checkout-header">
+          <h1>Complete Your Order</h1>
+          <p>Review your cart and delivery details before placing the order.</p>
         </div>
 
-        <div className="delivery-form glass-card">
-          <h2>Delivery Details</h2>
-          <form onSubmit={handleSubmit}>
-            <label className="label">Delivery Address</label>
-            <textarea
-              className="input-field"
-              rows="3"
-              value={formData.address}
-              onChange={(e) => setFormData({...formData, address: e.target.value})}
-              required
-              placeholder="Enter your full address"
-            ></textarea>
+        <div className="checkout-grid">
+          {/* Order Summary */}
+          <div className="checkout-section order-summary glass-card">
+            <h2>Order Summary</h2>
 
-            <label className="label">Phone Number</label>
-            <input
-              type="tel"
-              className="input-field"
-              value={formData.phone}
-              onChange={(e) => setFormData({...formData, phone: e.target.value})}
-              required
-              pattern="[0-9]{10}"
-              placeholder="10-digit mobile number"
-            />
+            <div className="summary-items">
+              {cartItems.map((item) => (
+                <div key={item.cartId || item.id} className="summary-item">
+                  <div className="item-info">
+                    <span className="qty">{item.quantity}x</span>
+                    <div>
+                      <p className="name">{item.name}</p>
+                      {item.description && <p className="desc">{item.description}</p>}
+                    </div>
+                  </div>
+                  <span className="price">₹{(item.price * item.quantity).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
 
-            <label className="label">Special Instructions (Optional)</label>
-            <input
-              type="text"
-              className="input-field"
-              value={formData.notes}
-              onChange={(e) => setFormData({...formData, notes: e.target.value})}
-              placeholder="e.g., Less spicy"
-            />
+            <div className="price-breakdown">
+              <div className="breakdown-row">
+                <span>Subtotal</span>
+                <span>₹{getCartTotal().toFixed(2)}</span>
+              </div>
+              <div className="breakdown-row">
+                <span>Delivery Fee</span>
+                <span className="free">FREE</span>
+              </div>
+              <div className="breakdown-row total">
+                <span>Total Amount</span>
+                <span className="total-price">₹{getCartTotal().toFixed(2)}</span>
+              </div>
+            </div>
 
-            <button type="submit" className="btn-primary place-order-btn" disabled={isSubmitting}>
-              {isSubmitting ? 'Placing Order...' : 'Place Order (COD)'}
-            </button>
-          </form>
+            <div className="payment-badge">
+              <span className="badge-label">Payment Method</span>
+              <span className="badge">Cash on Delivery</span>
+            </div>
+          </div>
+
+          {/* Delivery Form */}
+          <div className="checkout-section delivery-form glass-card">
+            <h2>Delivery Address</h2>
+
+            {loading ? (
+              <div className="loading-text">Loading addresses...</div>
+            ) : addresses.length === 0 ? (
+              <div className="no-addresses">
+                <p>No saved addresses yet.</p>
+                <button
+                  type="button"
+                  className="btn-link"
+                  onClick={() => navigate('/addresses')}
+                >
+                  Add Address <ChevronRight size={16} />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="address-list">
+                  {addresses.map((address) => (
+                    <label key={address.id} className="address-option">
+                      <input
+                        type="radio"
+                        name="address"
+                        value={address.id}
+                        checked={selectedAddressId === address.id}
+                        onChange={(e) => setSelectedAddressId(Number(e.target.value))}
+                      />
+                      <div className="address-content">
+                        <div className="address-header">
+                          <span className="address-type">{address.address_type?.toUpperCase()}</span>
+                          {address.is_default && <span className="default-badge">Default</span>}
+                        </div>
+                        <p className="address-name">{address.full_name}</p>
+                        <p className="address-text">{buildAddressText(address)}</p>
+                        <p className="address-phone">{address.phone_number}</p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  className="btn-link add-address-btn"
+                  onClick={() => navigate('/addresses')}
+                >
+                  Add New Address <ChevronRight size={16} />
+                </button>
+              </>
+            )}
+
+            <form onSubmit={handleSubmit} className="order-form">
+              <label className="label">Special Instructions (Optional)</label>
+              <textarea
+                className="input-field"
+                rows="3"
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                placeholder="e.g., No onions, Extra spicy, Allergies, etc."
+              />
+
+              {error && <p className="error-message">{error}</p>}
+
+              <button
+                type="submit"
+                className="btn-primary checkout-btn"
+                disabled={isSubmitting || (addresses.length === 0)}
+              >
+                {isSubmitting ? 'Placing Order...' : 'Place Order (COD)'}
+              </button>
+            </form>
+          </div>
         </div>
       </div>
 
       <style>{`
+        .checkout-wrapper {
+          background: var(--bg-deep);
+          min-height: 100vh;
+          padding-bottom: 40px;
+        }
+
         .checkout-container {
-          max-width: 1200px;
+          max-width: 1240px;
           margin: 0 auto;
-          padding: 40px 20px;
+          padding: 20px;
         }
 
-        .checkout-content {
+        .checkout-header {
+          margin-bottom: 40px;
+        }
+
+        .checkout-header h1 {
+          font-size: 36px;
+          margin-bottom: 8px;
+          letter-spacing: -0.01em;
+        }
+
+        .checkout-header p {
+          color: var(--text-secondary);
+          font-size: 16px;
+        }
+
+        .checkout-grid {
           display: grid;
-          grid-template-columns: 1fr 1.5fr;
-          gap: 30px;
-          margin-top: 20px;
+          grid-template-columns: 1fr 1.2fr;
+          gap: 28px;
         }
 
-        @media (max-width: 768px) {
-          .checkout-content {
+        @media (max-width: 1000px) {
+          .checkout-grid {
             grid-template-columns: 1fr;
-            flex-direction: column-reverse;
-            display: flex;
           }
+        }
+
+        .checkout-section {
+          padding: 32px;
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+        }
+
+        .checkout-section h2 {
+          font-size: 20px;
+          margin: 0;
+          padding-bottom: 16px;
+          border-bottom: 1px solid rgba(255,255,255,0.08);
         }
 
         .empty-state {
           text-align: center;
-          padding: 60px 20px;
+          padding: 60px 40px;
           margin-top: 40px;
         }
 
-        .order-summary h2, .delivery-form h2 {
-          margin-bottom: 25px;
-          font-size: 22px;
-          border-bottom: 1px solid var(--border-glass);
-          padding-bottom: 15px;
+        .empty-state h2 {
+          margin-bottom: 12px;
+        }
+
+        .empty-state p {
+          color: var(--text-secondary);
+          margin-bottom: 24px;
         }
 
         .summary-items {
           display: flex;
           flex-direction: column;
-          gap: 15px;
-          margin-bottom: 20px;
-          max-height: 300px;
+          gap: 16px;
+          max-height: 320px;
           overflow-y: auto;
+          padding-right: 8px;
         }
 
         .summary-item {
           display: flex;
           justify-content: space-between;
-          align-items: center;
-          padding-bottom: 15px;
-          border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+          align-items: flex-start;
+          padding-bottom: 16px;
+          border-bottom: 1px dashed rgba(255,255,255,0.08);
         }
 
         .item-info {
           display: flex;
           gap: 12px;
-          align-items: flex-start;
+          flex-grow: 1;
         }
 
         .qty {
+          background: rgba(59, 130, 246, 0.15);
           color: var(--accent-primary);
-          font-weight: 600;
-          font-size: 14px;
-          background: rgba(59, 130, 246, 0.1);
-          padding: 4px 8px;
-          border-radius: 6px;
+          font-weight: 700;
+          padding: 4px 10px;
+          border-radius: 8px;
+          font-size: 12px;
+          min-width: 32px;
+          text-align: center;
+          white-space: nowrap;
         }
 
         .name {
-          font-weight: 500;
+          font-weight: 600;
           margin: 0 0 4px 0;
+          font-size: 15px;
         }
 
         .desc {
@@ -189,45 +328,193 @@ const CheckoutPage = () => {
         }
 
         .price {
-          font-weight: 600;
+          font-weight: 700;
+          color: white;
+          white-space: nowrap;
         }
 
-        .total-row {
+        .price-breakdown {
+          background: rgba(255,255,255,0.02);
+          padding: 16px;
+          border-radius: 14px;
+          border: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .breakdown-row {
           display: flex;
           justify-content: space-between;
-          align-items: center;
-          font-size: 18px;
-          font-weight: 600;
-          padding-top: 15px;
-          border-top: 2px solid var(--border-glass);
+          font-size: 14px;
+          margin-bottom: 10px;
+        }
+
+        .breakdown-row.total {
+          border-top: 1px solid rgba(255,255,255,0.08);
+          padding-top: 10px;
+          margin-top: 10px;
+          font-weight: 700;
+          font-size: 16px;
         }
 
         .total-price {
           color: var(--accent-primary);
-          font-size: 24px;
+          font-size: 18px;
         }
 
-        .payment-method {
-          margin-top: 20px;
-          text-align: right;
+        .free {
+          color: var(--success);
+          font-weight: 700;
+        }
+
+        .payment-badge {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 16px;
+          background: rgba(16, 185, 129, 0.08);
+          border-radius: 12px;
+          border: 1px solid rgba(16, 185, 129, 0.15);
+        }
+
+        .badge-label {
+          color: var(--text-secondary);
+          font-size: 13px;
         }
 
         .badge {
-          background: rgba(16, 185, 129, 0.1);
+          background: rgba(16, 185, 129, 0.2);
           color: var(--success);
-          padding: 6px 12px;
-          border-radius: 20px;
-          font-size: 14px;
-          font-weight: 600;
-          border: 1px solid rgba(16, 185, 129, 0.3);
+          padding: 8px 14px;
+          border-radius: 999px;
+          font-size: 13px;
+          font-weight: 700;
         }
 
-        .place-order-btn {
-          margin-top: 20px;
+        .address-list {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+
+        .address-option {
+          display: flex;
+          align-items: flex-start;
           padding: 16px;
-          font-size: 18px;
+          background: rgba(255,255,255,0.02);
+          border: 2px solid rgba(255,255,255,0.06);
+          border-radius: 12px;
+          cursor: pointer;
+          transition: all 0.25s ease;
+        }
+
+        .address-option input {
+          margin-right: 14px;
+          margin-top: 4px;
+          cursor: pointer;
+          accent-color: var(--accent-primary);
+        }
+
+        .address-option:has(input:checked) {
+          border-color: var(--accent-primary);
+          background: rgba(59, 130, 246, 0.08);
+        }
+
+        .address-content {
+          flex-grow: 1;
+        }
+
+        .address-header {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 8px;
+        }
+
+        .address-type {
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.1em;
           text-transform: uppercase;
-          letter-spacing: 1px;
+          color: var(--accent-secondary);
+        }
+
+        .default-badge {
+          background: rgba(59, 130, 246, 0.2);
+          color: var(--accent-primary);
+          padding: 3px 8px;
+          border-radius: 6px;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .address-name {
+          font-weight: 700;
+          margin: 0 0 4px 0;
+          font-size: 14px;
+        }
+
+        .address-text {
+          color: var(--text-secondary);
+          font-size: 13px;
+          line-height: 1.5;
+          margin: 4px 0;
+        }
+
+        .address-phone {
+          color: var(--text-secondary);
+          font-size: 12px;
+          margin: 6px 0 0 0;
+        }
+
+        .loading-text,
+        .no-addresses {
+          text-align: center;
+          color: var(--text-secondary);
+          padding: 20px;
+          font-size: 14px;
+        }
+
+        .btn-link {
+          background: none;
+          border: none;
+          color: var(--accent-primary);
+          font-weight: 700;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          margin-top: 8px;
+        }
+
+        .btn-link:hover {
+          text-decoration: underline;
+        }
+
+        .add-address-btn {
+          align-self: flex-start;
+          margin-top: 8px;
+        }
+
+        .order-form {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          margin-top: 16px;
+          padding-top: 16px;
+          border-top: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .checkout-btn {
+          padding: 16px;
+          font-size: 16px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          margin-top: 8px;
+        }
+
+        .checkout-btn:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
         }
       `}</style>
     </div>
