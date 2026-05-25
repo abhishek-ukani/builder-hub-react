@@ -10,7 +10,7 @@ const ProductCard = ({ product }) => {
       id: product.id,
       name: product.name || product.title,
       description: product.description || product.sort_description,
-      price: parseFloat(product.price),
+      price: Number.isFinite(Number(product.price)) ? parseFloat(product.price) : parseFloat(product.raw?.variants?.[0]?.price) || 0,
       image: product.image || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60',
       badge: product.badge,
       quantity: 1,
@@ -29,6 +29,7 @@ const ProductCard = ({ product }) => {
         <img
           src={product.image || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60'}
           alt={product.name || product.title}
+          crossOrigin="anonymous"
         />
         {showDiscount && (
           <span className="discount-badge">

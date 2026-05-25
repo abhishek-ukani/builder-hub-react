@@ -62,4 +62,9 @@ api.interceptors.response.use(
   }
 );
 
+// Product API endpoints
+export const fetchCategoryProducts = async () => {
+  return api.get('/product/category-products/');
+};
+
 export default api;

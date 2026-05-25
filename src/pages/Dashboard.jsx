@@ -3,7 +3,7 @@ import Navbar from '../components/Navbar';
 import ProductCard from '../components/ProductCard';
 import ThaliBuilder from '../components/ThaliBuilder';
 import CartDrawer from '../components/CartDrawer';
-import api from '../api/api';
+import api, { fetchCategoryProducts } from '../api/api';
 
 const HERO_IMAGE = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80';
 const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60';
@@ -20,14 +20,24 @@ const Dashboard = () => {
     const loadMenu = async () => {
       try {
         setLoading(true);
-        const [categoriesResponse, productsResponse, thalisResponse] = await Promise.all([
-          api.get('/category/categories/'),
-          api.get('/product/products/'),
+        const [categoryProductsResponse, thalisResponse] = await Promise.all([
+          fetchCategoryProducts(),
           api.get('/product/thalis/'),
         ]);
 
-        setCategories(categoriesResponse.data || []);
-        setProducts(productsResponse.data || []);
+        // Extract categories and flatten products from the new response structure
+        const categoryData = categoryProductsResponse.data?.results || [];
+        const flattenedCategories = categoryData;
+        const flattenedProducts = categoryData.flatMap((category) =>
+          (category.products || []).map((product) => ({
+            ...product,
+            category: category.id,
+            categoryName: category.name,
+          }))
+        );
+
+        setCategories({ results: flattenedCategories });
+        setProducts({ results: flattenedProducts });
         setThalis(thalisResponse.data || []);
       } catch (err) {
         console.error(err);
@@ -39,20 +49,38 @@ const Dashboard = () => {
 
     loadMenu();
   }, []);
-  console.log(categories);
-  console.log(Array.isArray(categories));
   const categoryMap = Object.fromEntries(
     (categories.results || []).map(category => [
       category.id,
       category
     ])
   );
+
   const productItems = (products.results || []).map((item) => {
     const variant = item.variants?.[0] || {};
 
-    const image =
-      variant.images?.find((img) => img.is_primary)?.image ||
-      PLACEHOLDER_IMAGE;
+    const getImageForVariant = (productObj, variantObj) => {
+      // 1) Use primary image from product-level images
+      const pPrimary = productObj.images?.find((i) => i.is_primary)?.image;
+      if (pPrimary) return pPrimary;
+
+      // 2) Use first image from product level
+      const pFirst = productObj.images?.[0]?.image;
+      if (pFirst) return pFirst;
+
+      // 3) Use primary image from variant (if any)
+      const vPrimary = variantObj?.images?.find((i) => i.is_primary)?.image;
+      if (vPrimary) return vPrimary;
+
+      // 4) Use first image on variant (if any)
+      const vFirst = variantObj?.images?.[0]?.image;
+      if (vFirst) return vFirst;
+
+      // 5) Final fallback
+      return PLACEHOLDER_IMAGE;
+    };
+
+    const image = getImageForVariant(item, variant);
 
     return {
       id: item.id,
@@ -64,12 +92,13 @@ const Dashboard = () => {
 
       price: variant.price || 0,
       compare_price: variant.compare_price,
+      discount_percentage: variant.discount_percentage,
       image,
 
       badge: item.product_type === 'thali' ? 'Thali' : undefined,
 
       categoryId: item.category,
-      categoryName: categoryMap[item.category]?.name || 'Menu',
+      categoryName: item.categoryName || categoryMap[item.category]?.name || 'Menu',
 
       raw: item,
     };

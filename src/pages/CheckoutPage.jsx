@@ -23,13 +23,23 @@ const CheckoutPage = () => {
     const fetchAddresses = async () => {
       try {
         const response = await api.get('/user/addresses/');
-        setAddresses(response.data || []);
-        // Set default address if available
-        const defaultAddress = response.data?.find((a) => a.is_default);
+
+        // 1. Ensure we are working with an array. 
+        // If response.data is an object with a nested list, extract it (e.g., response.data.results).
+        // If it's already an array, use it. Otherwise, default to an empty array.
+        const addressList = Array.isArray(response.data)
+          ? response.data
+          : (response.data?.results || response.data?.addresses || []);
+
+        setAddresses(addressList);
+
+        // 2. Use the guaranteed array for finding the default
+        const defaultAddress = addressList.find((a) => a.is_default);
+
         if (defaultAddress) {
           setSelectedAddressId(defaultAddress.id);
-        } else if (response.data?.length > 0) {
-          setSelectedAddressId(response.data[0].id);
+        } else if (addressList.length > 0) {
+          setSelectedAddressId(addressList[0].id);
         }
       } catch (err) {
         console.error(err);
