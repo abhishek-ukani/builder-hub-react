@@ -7,7 +7,7 @@ import api from '../api/api';
 import { ChevronRight } from 'lucide-react';
 
 const CheckoutPage = () => {
-  const { cartItems, getCartTotal, clearCart } = useCart();
+  const { cartItems, getCartTotal, clearCart, updateQuantity, getDiscount } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [addresses, setAddresses] = useState([]);
@@ -37,9 +37,9 @@ const CheckoutPage = () => {
         const defaultAddress = addressList.find((a) => a.is_default);
 
         if (defaultAddress) {
-          setSelectedAddressId(defaultAddress.id);
+          setSelectedAddressId(String(defaultAddress.id));
         } else if (addressList.length > 0) {
-          setSelectedAddressId(addressList[0].id);
+          setSelectedAddressId(String(addressList[0].id));
         }
       } catch (err) {
         console.error(err);
@@ -66,27 +66,89 @@ const CheckoutPage = () => {
     );
   }
 
-  const handleSubmit = (e) => {
+  const subtotal = getCartTotal();
+  const taxAmount = parseFloat((subtotal * 0.05).toFixed(2));
+  const shippingCharge = subtotal > 499 ? 0 : (subtotal > 0 ? Math.min(30, Math.max(10, Math.round(subtotal * 0.05))) : 0);
+  const totalAmount = parseFloat((subtotal + taxAmount + shippingCharge).toFixed(2));
+  const discountAmount = getDiscount();
+
+  const selectedAddress = addresses.find((a) => String(a.id) === selectedAddressId);
+
+  const normalizeAddressId = () => {
+    const parsed = Number(selectedAddressId);
+    return Number.isNaN(parsed) ? selectedAddressId : parsed;
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!selectedAddressId && addresses.length === 0) {
+    if (!selectedAddress) {
       setError('Please add or select a delivery address.');
       return;
     }
 
     setIsSubmitting(true);
 
-    // Simulate order submission
-    setTimeout(() => {
+    try {
+      // Prepare items from cart
+      // Extract variant ID from cart items - can be stored in raw.variant.id or parsed from composite IDs
+      const items = cartItems.map((item) => {
+        let variantId = null;
+
+        // Try to get variant ID from raw.variant.id (for VariantModal additions)
+        if (item.raw?.variant?.id) {
+          variantId = item.raw.variant.id;
+        }
+        // For simple items without variants, use product ID as fallback
+        else if (!variantId && item.raw?.product) {
+          // Product with first variant
+          const firstVariant = item.raw.product.variants?.[0];
+          variantId = firstVariant?.id || item.raw.product.id;
+        }
+        // Last resort: use item id directly if it's a UUID pattern
+        else {
+          variantId = item.id;
+        }
+
+        return {
+          variant: variantId,
+          quantity: item.quantity,
+          unit_price: item.price,
+
+        };
+      });
+
+      // Prepare order payload
+      const orderPayload = {
+        delivery_address: normalizeAddressId(),
+        special_instructions: formData.notes || '',
+        tax_amount: taxAmount.toFixed(2),
+        shipping_charge: shippingCharge.toFixed(2),
+        discount_amount: discountAmount.toFixed(2),
+        city: selectedAddress?.city || '',
+        grand_total: totalAmount.toFixed(2),
+        items,
+      };
+
+      // Call backend API to create order
+      const response = await api.post('/order/orders/', orderPayload);
+
+      // Order created successfully
       clearCart();
       setIsSubmitting(false);
-      alert('Order placed successfully! Your food will be delivered soon. Thank you for ordering with us!');
+      alert(`Order placed successfully! Your order number is ${response.data.order_number}. Your food will be delivered soon. Thank you for ordering with us!`);
       navigate('/');
-    }, 2000);
+    } catch (err) {
+      console.error('Error placing order:', err);
+      setIsSubmitting(false);
+      setError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        'Failed to place order. Please try again.'
+      );
+    }
   };
-
-  const selectedAddress = addresses.find((a) => a.id === selectedAddressId);
 
   const buildAddressText = (addr) => {
     return [addr.address_line_1, addr.address_line_2, addr.landmark, addr.area, addr.city, addr.pincode]
@@ -113,13 +175,33 @@ const CheckoutPage = () => {
               {cartItems.map((item) => (
                 <div key={item.cartId || item.id} className="summary-item">
                   <div className="item-info">
-                    <span className="qty">{item.quantity}x</span>
+                    <div className="qty-controls">
+                      <button
+                        type="button"
+                        className="qty-btn"
+                        onClick={() => updateQuantity(item.cartId || item.id, item.quantity - 1)}
+                      >
+                        −
+                      </button>
+                      <span className="qty-value">{item.quantity}</span>
+                      <button
+                        type="button"
+                        className="qty-btn"
+                        onClick={() => updateQuantity(item.cartId || item.id, item.quantity + 1)}
+                      >
+                        +
+                      </button>
+                    </div>
                     <div>
                       <p className="name">{item.name}</p>
                       {item.description && <p className="desc">{item.description}</p>}
+
                     </div>
                   </div>
-                  <span className="price">₹{(item.price * item.quantity).toFixed(2)}</span>
+                  <div className="price-info">
+                    <span className="price">₹{(item.price * item.quantity).toFixed(2)}</span>
+                    <span className="original-price">₹{(item.compare_price * item.quantity).toFixed(2)}</span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -127,15 +209,23 @@ const CheckoutPage = () => {
             <div className="price-breakdown">
               <div className="breakdown-row">
                 <span>Subtotal</span>
-                <span>₹{getCartTotal().toFixed(2)}</span>
+                <span>₹{subtotal.toFixed(2)}</span>
+              </div>
+              <div className="breakdown-row">
+                <span>Tax & GST (5%)</span>
+                <span>₹{taxAmount.toFixed(2)}</span>
               </div>
               <div className="breakdown-row">
                 <span>Delivery Fee</span>
-                <span className="free">FREE</span>
+                <span className={shippingCharge === 0 ? 'free' : ''}>{shippingCharge === 0 ? 'FREE' : `₹${shippingCharge.toFixed(2)}`}</span>
+              </div>
+              <div className="breakdown-row discount">
+                <span>Discount</span>
+                <span>₹{discountAmount.toFixed(2)}</span>
               </div>
               <div className="breakdown-row total">
                 <span>Total Amount</span>
-                <span className="total-price">₹{getCartTotal().toFixed(2)}</span>
+                <span className="total-price">₹{totalAmount.toFixed(2)}</span>
               </div>
             </div>
 
@@ -170,9 +260,9 @@ const CheckoutPage = () => {
                       <input
                         type="radio"
                         name="address"
-                        value={address.id}
-                        checked={selectedAddressId === address.id}
-                        onChange={(e) => setSelectedAddressId(Number(e.target.value))}
+                        value={String(address.id)}
+                        checked={selectedAddressId === String(address.id)}
+                        onChange={(e) => setSelectedAddressId(e.target.value)}
                       />
                       <div className="address-content">
                         <div className="address-header">
@@ -299,6 +389,13 @@ const CheckoutPage = () => {
           padding-right: 8px;
         }
 
+        .price-info {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;           
+        }
+
         .summary-item {
           display: flex;
           justify-content: space-between;
@@ -309,8 +406,63 @@ const CheckoutPage = () => {
 
         .item-info {
           display: flex;
-          gap: 12px;
+          gap: 16px;
           flex-grow: 1;
+          align-items: center;
+        }
+
+        .qty-controls {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .qty-btn {
+          width: 32px;
+          height: 32px;
+          border: 1px solid rgba(255,255,255,0.12);
+          background: rgba(255,255,255,0.04);
+          color: white;
+          border-radius: 10px;
+          cursor: pointer;
+          font-size: 18px;
+          line-height: 1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .qty-btn:hover {
+          border-color: rgba(59, 130, 246, 0.4);
+        }
+
+        .original-price {
+          font-size: 12px;
+          color: var(--text-secondary);
+          text-decoration: line-through;
+        }
+
+        .qty-value {
+          min-width: 24px;
+          text-align: center;
+          font-weight: 700;
+          color: white;
+        }
+
+        .remove-btn {
+          margin-top: 8px;
+          padding: 6px 12px;
+          border: 1px solid rgba(248,113,113,0.3);
+          background: rgba(248,113,113,0.1);
+          color: #f87171;
+          border-radius: 10px;
+          cursor: pointer;
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        .remove-btn:hover {
+          background: rgba(248,113,113,0.16);
         }
 
         .qty {
@@ -358,11 +510,19 @@ const CheckoutPage = () => {
         }
 
         .breakdown-row.total {
-          border-top: 1px solid rgba(255,255,255,0.08);
+          border-top: 1px solid rgba(255,255,255,0.1);
           padding-top: 10px;
           margin-top: 10px;
           font-weight: 700;
           font-size: 16px;
+        }
+
+        .breakdown-row.discount {
+          border-top: 1px solid rgba(255,255,255,0.1);
+          padding-top: 10px;
+          margin-top: 10px;
+          font-size: 14px;
+          color: var(--success);
         }
 
         .total-price {

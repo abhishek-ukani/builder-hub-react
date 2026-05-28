@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 const Navbar = () => {
   const { user, logout } = useAuth();
-  const { cartItems, setIsCartOpen } = useCart();
+  const { cartItems } = useCart();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -35,7 +35,7 @@ const Navbar = () => {
               <User size={18} />
               <span>{user.first_name || user.username}</span>
             </div>
-            <button className="cart-btn" onClick={() => setIsCartOpen(true)}>
+            <button className="cart-btn" onClick={() => navigate('/checkout')}>
               <ShoppingBag size={20} />
               {cartItemCount > 0 && <span className="cart-badge">{cartItemCount}</span>}
             </button>

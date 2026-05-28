@@ -50,6 +50,14 @@ export const CartProvider = ({ children }) => {
     return cartItems.reduce((total, item) => total + (item.price * item.quantity), 0);
   };
 
+  const getDiscount = () => {
+    let total_discount = 0.00;
+    for (let item of cartItems) {
+      total_discount = total_discount + (item.compare_price - item.price) * item.quantity;
+    }
+    return total_discount;
+  }
+
   return (
     <CartContext.Provider value={{
       cartItems,
@@ -59,7 +67,8 @@ export const CartProvider = ({ children }) => {
       clearCart,
       getCartTotal,
       isCartOpen,
-      setIsCartOpen
+      setIsCartOpen,
+      getDiscount
     }}>
       {children}
     </CartContext.Provider>

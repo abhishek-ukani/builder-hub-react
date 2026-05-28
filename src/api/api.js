@@ -67,4 +67,18 @@ export const fetchCategoryProducts = async () => {
   return api.get('/product/category-products/');
 };
 
+// Order API endpoints
+export const createOrder = async (orderData) => {
+  return api.post('/order/orders/', orderData);
+};
+
+export const fetchUserOrders = async () => {
+  return api.get('/order/orders/');
+};
+
+
+export const fetchOrderDetails = async (orderId) => {
+  return api.get(`/order/orders/${orderId}/`);
+};
+
 export default api;

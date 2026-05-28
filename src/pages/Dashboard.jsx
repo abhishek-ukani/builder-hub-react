@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import ProductCard from '../components/ProductCard';
 import ThaliBuilder from '../components/ThaliBuilder';
-import CartDrawer from '../components/CartDrawer';
+import BottomCartButton from '../components/BottomCartButton';
 import api, { fetchCategoryProducts } from '../api/api';
 
 const HERO_IMAGE = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80';
@@ -24,6 +24,7 @@ const Dashboard = () => {
           fetchCategoryProducts(),
           api.get('/product/thalis/'),
         ]);
+        console.log("CATEGORY PRODUCTS RESPONSE:", categoryProductsResponse.data);
 
         // Extract categories and flatten products from the new response structure
         const categoryData = categoryProductsResponse.data?.results || [];
@@ -81,7 +82,6 @@ const Dashboard = () => {
     };
 
     const image = getImageForVariant(item, variant);
-
     return {
       id: item.id,
       name: item.title,
@@ -173,17 +173,23 @@ const activeCategories = (categories.results || []).filter(
   return (
     <div className="menu-container">
       <Navbar />
-      <CartDrawer />
 
       <main className="menu-content">
-        <div className="hero-section glass-card">
-          <div className="hero-copy">
-            <span className="eyebrow">Order fresh, eat happy</span>
-            <h1>Modern food ordering with a clean, tasty menu experience.</h1>
-            <p>Browse curated dishes, build a custom thali, and keep your delivery address ready for fast checkout.</p>
+      
+        {/* Recommended Row */}
+        <section className="section recommended-row">
+          <div className="section-header section-header-inline">
+            <h2>Recommended for you</h2>
+            <div className="divider" />
           </div>
-          <div className="hero-image" />
-        </div>
+          <div className="recommended-scroll">
+            {(productItems.slice(0, 8) || []).map(item => (
+              <div className="recommended-card" key={item.id}>
+                <ProductCard product={item} />
+              </div>
+            ))}
+          </div>
+        </section>
 
         <section className="section category-section">
           <div className="section-header">
@@ -212,9 +218,6 @@ const activeCategories = (categories.results || []).filter(
           </div>
         </section>
 
-        <section className="section">
-          <ThaliBuilder />
-        </section>
 
         {loading ? (
           <div className="menu-loading glass-card">
@@ -234,7 +237,7 @@ const activeCategories = (categories.results || []).filter(
               {section.items.length === 0 ? (
                 <div className="section-empty">No items available right now.</div>
               ) : (
-                <div className="products-grid">
+                <div className="products-list">
                   {section.items.map((item) => (
                     <ProductCard key={item.id} product={item} />
                   ))}
@@ -244,6 +247,8 @@ const activeCategories = (categories.results || []).filter(
           ))
         )}
       </main>
+
+      <BottomCartButton />
 
       <style>{`
         .menu-container {
@@ -257,6 +262,20 @@ const activeCategories = (categories.results || []).filter(
           display: flex;
           flex-direction: column;
           gap: 40px;
+        }
+
+        .recommended-scroll {
+          display: flex;
+          gap: 16px;
+          overflow-x: auto;
+          padding: 8px 4px 4px 0;
+          scrollbar-width: thin;
+        }
+
+        .recommended-card {
+          min-width: 260px;
+          max-width: 260px;
+          flex: 0 0 260px;
         }
 
         @keyframes fadeIn {
@@ -380,10 +399,10 @@ const activeCategories = (categories.results || []).filter(
           color: var(--text-secondary);
         }
 
-        .products-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-          gap: 28px;
+        .products-list {
+          display: flex;
+          flex-direction: column;
+          gap: 18px;
         }
 
         .section-empty,
