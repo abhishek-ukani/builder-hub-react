@@ -100,6 +100,9 @@ const Dashboard = () => {
       categoryId: item.category,
       categoryName: item.categoryName || categoryMap[item.category]?.name || 'Menu',
 
+      rating: item.average_rating,
+      rating_count: item.rating_count,
+
       raw: item,
     };
   });

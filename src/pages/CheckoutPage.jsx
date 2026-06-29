@@ -94,6 +94,16 @@ const CheckoutPage = () => {
       // Prepare items from cart
       // Extract variant ID from cart items - can be stored in raw.variant.id or parsed from composite IDs
       const items = cartItems.map((item) => {
+        if (item.isThali) {
+          const thaliId = item.raw?.id || item.id.replace('thali-', '');
+          return {
+            thali: thaliId,
+            thali_options: item.thaliOptions || [],
+            quantity: item.quantity,
+            unit_price: item.price,
+          };
+        }
+
         let variantId = null;
 
         // Try to get variant ID from raw.variant.id (for VariantModal additions)
@@ -115,7 +125,6 @@ const CheckoutPage = () => {
           variant: variantId,
           quantity: item.quantity,
           unit_price: item.price,
-
         };
       });
 

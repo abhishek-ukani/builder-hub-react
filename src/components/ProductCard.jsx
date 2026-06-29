@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import VariantModal from './VariantModal';
+import ThaliModal from './ThaliModal';
 
 const ProductCard = ({ product }) => {
   const { cartItems, addToCart, updateQuantity } = useCart();
   const [showModal, setShowModal] = useState(false);
+  const [showThaliModal, setShowThaliModal] = useState(false);
 
   const matchingCartItem = cartItems.find((item) => {
     const itemProdId = item.raw?.product?.id || item.raw?.id || item.id?.toString().split('-')[0];
@@ -14,8 +16,13 @@ const ProductCard = ({ product }) => {
 
   const quantity = matchingCartItem?.quantity || 0;
 
+  const isThali = product.badge === 'Thali' || product.raw?.product_type === 'thali';
+
   const handleAdd = () => {
-    // console.log("comare price:", product.compare_price, variants?.[0]?.compare_price); 
+    if (isThali) {
+      setShowThaliModal(true);
+      return;
+    }
     const variants = product.raw?.variants || product.variants;
     if (variants && variants.length > 1) {
       setShowModal(true);
@@ -64,7 +71,7 @@ const ProductCard = ({ product }) => {
           <div className="product-title-row">
             <h3>{product.name || product.title}</h3>
             {product.rating && (
-              <span className="rating-pill">⭐ {product.rating.toFixed(1)}</span>
+              <span className="rating-pill">⭐ {product.rating.toFixed(1)} {product.rating_count && `(${product.rating_count})`}</span>
             )}
           </div>
 
@@ -101,6 +108,13 @@ const ProductCard = ({ product }) => {
         <VariantModal
           product={product.raw || product}
           onClose={() => setShowModal(false)}
+        />
+      )}
+
+      {showThaliModal && (
+        <ThaliModal
+          product={product}
+          onClose={() => setShowThaliModal(false)}
         />
       )}
 
